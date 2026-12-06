@@ -1,0 +1,8 @@
+# Install Focoos FIRST (it pins numpy, opencv-python and torch):
+#   pip install "focoos @ git+https://github.com/FocoosAI/focoos.git"
+# On Windows with an NVIDIA GPU, swap the CPU-only torch for the CUDA build (run.bat does this).
+PySide6>=6.6
+opencv-python
+numpy
+requests
+pytest
