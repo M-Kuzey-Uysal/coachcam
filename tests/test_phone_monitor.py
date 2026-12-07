@@ -1,6 +1,7 @@
 import json
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -65,6 +66,36 @@ def test_gemma_says_not_using_then_rechecks():
     assert a == [] and w == [] and m.state == REJECTED and "not using" in m.describe()
     a, w = feed(m, c, PhoneMonitor.RECHECK_S)      # still holding -> asked again -> confirmed
     assert len(a) == 1 and "scrolling" in a[0] and m.state == CONFIRMED
+
+
+def test_recheck_after_not_using_is_not_a_distraction():
+    c, gate, calls = Clock(), threading.Event(), []
+
+    def verifier(jpg):
+        calls.append(jpg)
+        if len(calls) == 1:
+            return False, "just holding it"
+        gate.wait(5)                                # the re-check is slow, like a real Gemma call
+        return True, "scrolling"
+    m = PhoneMonitor(verifier=verifier, clock=c, threaded=True)
+    feed(m, c, PhoneMonitor.VERIFY_AFTER_S + 0.5)
+    for _ in range(50):                             # first answer arrives from the background thread
+        if m.state == REJECTED:
+            break
+        time.sleep(0.01)
+        feed(m, c, 0.1)
+    assert m.state == REJECTED and not m.distracted
+    feed(m, c, PhoneMonitor.RECHECK_S)              # re-check starts and stays pending
+    assert m.state == VERIFYING and m.rechecking
+    assert not m.distracted and m.stats()["distracted"] is False and "not using" in m.describe()
+    gate.set()
+    a = []
+    for _ in range(50):
+        time.sleep(0.01)
+        a += feed(m, c, 0.1)[0]
+        if m.state == CONFIRMED:
+            break
+    assert m.state == CONFIRMED and m.distracted and len(a) == 1 and "scrolling" in a[0]
 
 
 def test_gemma_down_or_slow_falls_back_to_camera():

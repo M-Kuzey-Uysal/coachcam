@@ -46,6 +46,7 @@ class PhoneMonitor:
         self.verify_started = self.next_warn = self.recheck_at = 0.0
         self.reason = ""
         self.via_gemma = False
+        self.rechecking = False   # this check follows a Gemma "not using": not a distraction until Gemma says so
         self.warnings_sent = 0
 
     # ------------------------------------------------------------------ per frame
@@ -98,8 +99,11 @@ class PhoneMonitor:
     # ------------------------------------------------------------------ helpers
     @property
     def distracted(self) -> bool:
-        """DISTRACTED = phone really in hand: held >= MIN_HOLD_S, and Gemma did not say "not using"."""
-        if self.state in (VERIFYING, CONFIRMED):
+        """DISTRACTED = phone really in hand: held >= MIN_HOLD_S, and Gemma did not say "not using".
+        A re-check after a "not using" answer keeps that answer until Gemma changes its mind."""
+        if self.state == VERIFYING:
+            return not self.rechecking
+        if self.state == CONFIRMED:
             return True
         return self.state == TRACKING and self.held_s() >= self.MIN_HOLD_S
 
@@ -118,6 +122,7 @@ class PhoneMonitor:
                            f"until you put it down.")
 
     def _request(self, get_photo: Callable[[], Optional[bytes]], now: float) -> None:
+        self.rechecking = self.state == REJECTED
         self.state, self.verify_started = VERIFYING, now
         with self._lock:
             self._req_id += 1
@@ -163,6 +168,8 @@ class PhoneMonitor:
             return "phone touched"
         if self.state == TRACKING:
             return f"phone in hand {held:.0f}s (check at {self.VERIFY_AFTER_S:.0f}s)"
+        if self.state == VERIFYING and self.rechecking:
+            return f"phone in hand {held:.0f}s · Gemma: not using ({self.reason}) · checking again..."
         if self.state == VERIFYING:
             return f"phone in hand {held:.0f}s · checking photo with Gemma..."
         if self.state == CONFIRMED:
@@ -175,4 +182,4 @@ class PhoneMonitor:
         check_in = max(0, int(self.VERIFY_AFTER_S - held + 0.999)) if self.state == TRACKING else 0
         return {"state": self.state, "in_hand_s": round(held), "reason": self.reason,
                 "verified_by_gemma": self.via_gemma, "warnings_sent": self.warnings_sent,
-                "distracted": self.distracted, "check_in_s": check_in}
+                "distracted": self.distracted, "check_in_s": check_in, "rechecking": self.rechecking}

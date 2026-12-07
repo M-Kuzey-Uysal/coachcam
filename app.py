@@ -959,6 +959,9 @@ class MainWindow(QMainWindow):
         if st == "tracking" and ph.get("distracted"):
             self.notif.show_note("warn", title, f"Checking with Gemma in {ph.get('check_in_s', 0)} s. "
                                                 f"A phone lying on the desk is fine.", key="phone")
+        elif st == "verifying" and ph.get("rechecking"):     # Gemma said "not using" before: stay calm
+            self.notif.show_note("info", "Phone near your hand, not in use",
+                                 f"Gemma: {reason}. Checking again...", key="phone")
         elif st == "verifying":
             self.notif.show_note("warn", title, "Checking the camera photo with Gemma...", key="phone")
         elif st == "confirmed":
